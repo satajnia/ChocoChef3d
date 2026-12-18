@@ -1,0 +1,861 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Oxitocina - Chocolatina 3D</title>
+
+  <!-- Tailwind CSS for clean, responsive UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Three.js & OrbitControls via CDN (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #121214;
+      --panel-bg: rgba(24, 24, 28, 0.82);
+      --accent: #ff7a00;
+      --chocolate: #4e2a1e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: #f4f4f5;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    .material-btn.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(255, 122, 0, 0.25);
+    }
+
+    /* Toast notification */
+    #toast {
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+    #toast.hidden-toast {
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D Viewport -->
+  <div id="canvas-container" aria-label="Visor 3D interactivo de la chocolatina molecular de Oxitocina"></div>
+
+  <!-- Top Header Overlay -->
+  <header class="fixed top-4 left-4 right-4 z-10 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+    <div class="glass-panel rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 pointer-events-auto max-w-md">
+      <div class="flex items-center gap-2.5 mb-1">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-[#ff7a00] shadow-[0_0_10px_#ff7a00]"></span>
+        <h1 class="text-base sm:text-lg font-semibold tracking-tight text-white">
+          Oxitocina <span class="text-[#ff7a00] font-normal">· Chocolatina 3D</span>
+        </h1>
+      </div>
+      <p class="text-xs text-zinc-400 leading-relaxed">
+        Modelo sólido simplificado de la "hormona del amor" (~20&nbsp;mm) con placa en relieve listo para impresión alimentaria en chocolate.
+      </p>
+    </div>
+
+    <!-- Dimension Info Card -->
+    <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto hidden sm:block">
+      <div class="text-[10px] uppercase tracking-widest text-zinc-400 mb-1.5 mono">Especificaciones</div>
+      <div class="grid grid-cols-3 gap-4 text-xs">
+        <div>
+          <span class="block text-zinc-500 text-[10px]">Molécula</span>
+          <span class="font-semibold text-zinc-100 mono">~20 mm</span>
+        </div>
+        <div>
+          <span class="block text-zinc-500 text-[10px]">Base</span>
+          <span class="font-semibold text-zinc-100">Plana (0 sop.)</span>
+        </div>
+        <div>
+          <span class="block text-zinc-500 text-[10px]">Placa</span>
+          <span class="font-semibold text-[#ff7a00] mono">OXITOCINA</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bottom Control Dock -->
+  <aside class="fixed bottom-4 left-4 right-4 z-10 flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-3 pointer-events-none">
+
+    <!-- Left Controls: Materials & 20mm Sphere Toggle -->
+    <div class="glass-panel rounded-2xl p-3 sm:p-4 pointer-events-auto flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5">
+      <div>
+        <span class="block text-[10px] uppercase tracking-widest text-zinc-400 mb-2 mono">Material vista previa</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="material-btn active flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900/80 border border-white/10 text-xs text-zinc-200 hover:border-white/30 transition"
+            data-material="dark"
+            title="Chocolate Negro"
+          >
+            <span class="w-3 h-3 rounded-full bg-[#3b1e14] border border-white/20"></span>
+            <span>Negro</span>
+          </button>
+          <button
+            type="button"
+            class="material-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900/80 border border-white/10 text-xs text-zinc-200 hover:border-white/30 transition"
+            data-material="milk"
+            title="Chocolate con Leche"
+          >
+            <span class="w-3 h-3 rounded-full bg-[#6f3f2a] border border-white/20"></span>
+            <span>Leche</span>
+          </button>
+          <button
+            type="button"
+            class="material-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900/80 border border-white/10 text-xs text-zinc-200 hover:border-white/30 transition"
+            data-material="white"
+            title="Chocolate Blanco"
+          >
+            <span class="w-3 h-3 rounded-full bg-[#efe4cc] border border-black/20"></span>
+            <span>Blanco</span>
+          </button>
+          <button
+            type="button"
+            class="material-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900/80 border border-white/10 text-xs text-zinc-200 hover:border-white/30 transition"
+            data-material="orange"
+            title="Naranja Prototipo"
+          >
+            <span class="w-3 h-3 rounded-full bg-[#ff7a00] border border-white/20"></span>
+            <span>Prototipo</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hidden sm:block h-9 w-px bg-white/10"></div>
+
+      <div class="flex items-center justify-between sm:justify-start gap-3">
+        <button
+          type="button"
+          id="toggleSphereBtn"
+          class="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/80 border border-white/10 text-xs font-medium text-zinc-200 hover:border-[#ff7a00]/60 transition"
+        >
+          <span id="sphereIndicator" class="w-2.5 h-2.5 rounded-full bg-[#ff7a00] shadow-[0_0_8px_#ff7a00]"></span>
+          <span>Esfera Ø 20 mm</span>
+        </button>
+
+        <button
+          type="button"
+          id="resetCameraBtn"
+          class="px-3 py-2 rounded-xl bg-zinc-900/80 border border-white/10 text-xs text-zinc-400 hover:text-white hover:border-white/30 transition"
+          title="Centrar vista"
+        >
+          Centrar
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Controls: Downloads -->
+    <div class="glass-panel rounded-2xl p-3 sm:p-4 pointer-events-auto flex flex-col sm:flex-row gap-2.5">
+      <button
+        type="button"
+        id="downloadStlBtn"
+        class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#ff7a00] hover:bg-[#ff8f26] active:scale-[0.98] text-[#121214] font-semibold text-xs sm:text-sm shadow-[0_0_20px_rgba(255,122,0,0.3)] transition"
+      >
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Descargar STL (2 cm)</span>
+      </button>
+
+      <button
+        type="button"
+        id="downloadTxtBtn"
+        class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#4e2a1e] hover:bg-[#623526] border border-[#ff7a00]/30 active:scale-[0.98] text-zinc-100 font-medium text-xs sm:text-sm transition"
+      >
+        <svg class="w-4 h-4 text-[#ff7a00]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+        </svg>
+        <span>Descargar Guía (.TXT)</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Mobile Compact Specs Badge -->
+  <div class="fixed top-[108px] left-4 z-10 sm:hidden pointer-events-none">
+    <div class="glass-panel rounded-xl px-3 py-1.5 text-[10px] text-zinc-300 mono">
+      Ø ~20 mm · Plana sin soportes · Placa: <span class="text-[#ff7a00]">OXITOCINA</span>
+    </div>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="toast" class="hidden-toast fixed bottom-28 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-xl px-4 py-2.5 border-[#ff7a00]/40 text-xs text-zinc-100 flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-[#ff7a00]"></span>
+    <span id="toastMsg">Listo</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MATERIAL PRESETS
+    // =========================================================================
+    const MATERIALS = {
+      dark: new THREE.MeshStandardMaterial({
+        color: 0x3b1e14,
+        roughness: 0.34,
+        metalness: 0.06
+      }),
+      milk: new THREE.MeshStandardMaterial({
+        color: 0x6f3f2a,
+        roughness: 0.38,
+        metalness: 0.04
+      }),
+      white: new THREE.MeshStandardMaterial({
+        color: 0xefe4cc,
+        roughness: 0.42,
+        metalness: 0.02
+      }),
+      orange: new THREE.MeshStandardMaterial({
+        color: 0xff7a00,
+        roughness: 0.28,
+        metalness: 0.14
+      })
+    };
+
+    let activeMaterial = MATERIALS.dark;
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, CAMERA & RENDERER SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x121214);
+    scene.fog = new THREE.FogExp2(0x121214, 0.012);
+
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      500
+    );
+    camera.position.set(22, 22, 34);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 14;
+    controls.maxDistance = 90;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
+    controls.target.set(0, 2.5, 2);
+
+    // =========================================================================
+    // 3. STUDIO LIGHTING & PRINT BED GRID (1 unit = 1 mm)
+    // =========================================================================
+    const ambientLight = new THREE.AmbientLight(0xfff1e0, 0.55);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffe2be, 1.35);
+    keyLight.position.set(25, 42, 28);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 5;
+    keyLight.shadow.camera.far = 120;
+    const d = 28;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xff7a00, 0.65);
+    rimLight.position.set(-28, 18, -22);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight(0xa3c4ff, 0.35);
+    fillLight.position.set(-20, 12, 25);
+    scene.add(fillLight);
+
+    // Print bed surface & subtle grid (in mm)
+    const bedGeo = new THREE.PlaneGeometry(140, 140);
+    const bedMat = new THREE.MeshStandardMaterial({
+      color: 0x17171a,
+      roughness: 0.9,
+      metalness: 0.05
+    });
+    const bedMesh = new THREE.Mesh(bedGeo, bedMat);
+    bedMesh.rotation.x = -Math.PI / 2;
+    bedMesh.receiveShadow = true;
+    scene.add(bedMesh);
+
+    const grid = new THREE.GridHelper(60, 30, 0xff7a00, 0x2c2c32);
+    grid.position.y = 0.01;
+    grid.material.opacity = 0.35;
+    grid.material.transparent = true;
+    scene.add(grid);
+
+    // =========================================================================
+    // 4. SIMPLIFIED PRINTABLE OXYTOCIN MOLECULE (scaled to ~20 mm diameter)
+    // =========================================================================
+    const printableGroup = new THREE.Group();
+    scene.add(printableGroup);
+
+    const moleculeGroup = new THREE.Group();
+    printableGroup.add(moleculeGroup);
+
+    // Helper to register meshes that share the selected chocolate material
+    const chocolateMeshes = [];
+    function addChocoMesh(geometry, parent = moleculeGroup) {
+      const mesh = new THREE.Mesh(geometry, activeMaterial);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      chocolateMeshes.push(mesh);
+      return mesh;
+    }
+
+    // 4.1 Organic deformed ring (6-amino acid macrocycle of Oxytocin: Cys-Tyr-Ile-Gln-Asn-Cys)
+    const ringPoints = [];
+    const numRingPts = 12;
+    for (let i = 0; i < numRingPts; i++) {
+      const angle = (i / numRingPts) * Math.PI * 2;
+      const r = 5.4 + Math.sin(angle * 3) * 0.45 + Math.cos(angle * 2) * 0.35;
+      const y = 2.0 + Math.sin(angle * 2) * 0.55;
+      ringPoints.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r - 1.2));
+    }
+    const ringCurve = new THREE.CatmullRomCurve3(ringPoints, true, 'catmullrom', 0.5);
+    const ringGeo = new THREE.TubeGeometry(ringCurve, 72, 1.55, 20, true);
+    addChocoMesh(ringGeo);
+
+    // 4.2 Thick peptide nodes around the ring for recognizable molecular silhouette
+    const nodePositions = [
+      { pos: [5.6, 2.2, -1.2], r: 2.05 },   // Cys-1 (bridge)
+      { pos: [2.8, 2.6, -6.1], r: 2.15 },   // Tyr
+      { pos: [-3.0, 2.1, -6.0], r: 1.95 },  // Ile
+      { pos: [-5.8, 2.5, -1.1], r: 2.0 },   // Gln
+      { pos: [-2.8, 1.9, 3.8], r: 1.95 },   // Asn
+      { pos: [2.7, 2.2, 3.6], r: 2.05 }     // Cys-6 (branch to tail)
+    ];
+
+    nodePositions.forEach((n) => {
+      const sGeo = new THREE.SphereGeometry(n.r, 24, 20);
+      const m = addChocoMesh(sGeo);
+      m.position.set(n.pos[0], n.pos[1], n.pos[2]);
+    });
+
+    // 4.3 Side tail (Pro-Leu-Gly-NH2) solidly fused to the ring
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(2.7, 2.2, 3.6),
+      new THREE.Vector3(5.8, 2.1, 4.9),
+      new THREE.Vector3(7.6, 1.9, 2.4),
+      new THREE.Vector3(8.5, 1.85, -0.5)
+    ]);
+    const tailGeo = new THREE.TubeGeometry(tailCurve, 32, 1.25, 18, false);
+    addChocoMesh(tailGeo);
+
+    // End nodes on tail
+    const tailNodes = [
+      { pos: [5.8, 2.1, 4.9], r: 1.6 },
+      { pos: [7.6, 1.9, 2.4], r: 1.55 },
+      { pos: [8.5, 1.85, -0.5], r: 1.45 }
+    ];
+    tailNodes.forEach((n) => {
+      const sGeo = new THREE.SphereGeometry(n.r, 20, 16);
+      const m = addChocoMesh(sGeo);
+      m.position.set(n.pos[0], n.pos[1], n.pos[2]);
+    });
+
+    // 4.4 Subtle thick disulfide bridge bar across the ring (iconic structural feature)
+    const bridgeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(5.2, 2.1, -1.2),
+      new THREE.Vector3(3.9, 2.0, 1.1),
+      new THREE.Vector3(2.7, 2.2, 3.3)
+    ]);
+    const bridgeGeo = new THREE.TubeGeometry(bridgeCurve, 18, 1.05, 16, false);
+    addChocoMesh(bridgeGeo);
+
+    // 4.5 Solid flat base pad under the molecule so it prints effortlessly with zero supports
+    const basePadGeo = new THREE.CylinderGeometry(7.2, 7.6, 1.2, 36);
+    const basePad = addChocoMesh(basePadGeo);
+    basePad.position.set(0.5, 0.6, -1.0);
+
+    // Normalize molecule scale so its XY/XZ bounding diameter is exactly ~20 mm
+    const molBox = new THREE.Box3().setFromObject(moleculeGroup);
+    const molSize = new THREE.Vector3();
+    molBox.getSize(molSize);
+    const maxHoriz = Math.max(molSize.x, molSize.z);
+    const scaleFactor = 20.0 / maxHoriz;
+    moleculeGroup.scale.setScalar(scaleFactor);
+
+    // Re-center horizontally and sit flush on Y = 0
+    molBox.setFromObject(moleculeGroup);
+    const molCenter = new THREE.Vector3();
+    molBox.getCenter(molCenter);
+    moleculeGroup.position.x -= molCenter.x;
+    moleculeGroup.position.z -= molCenter.z + 1.5; // slight offset back to balance plaque
+    moleculeGroup.position.y -= molBox.min.y;
+
+    // =========================================================================
+    // 5. BEVELED PLAQUE WITH 3D RELIEF TEXT "OXITOCINA"
+    // =========================================================================
+    const plaqueGroup = new THREE.Group();
+    printableGroup.add(plaqueGroup);
+
+    function createRoundedRectShape(w, h, r) {
+      const shape = new THREE.Shape();
+      const x = -w / 2;
+      const y = -h / 2;
+      shape.moveTo(x + r, y);
+      shape.lineTo(x + w - r, y);
+      shape.quadraticCurveTo(x + w, y, x + w, y + r);
+      shape.lineTo(x + w, y + h - r);
+      shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      shape.lineTo(x + r, y + h);
+      shape.quadraticCurveTo(x, y + h, x, y + h - r);
+      shape.lineTo(x, y + r);
+      shape.quadraticCurveTo(x, y, x + r, y);
+      return shape;
+    }
+
+    const plaqueShape = createRoundedRectShape(20.5, 5.2, 0.9);
+    const plaqueGeo = new THREE.ExtrudeGeometry(plaqueShape, {
+      depth: 1.35,
+      bevelEnabled: true,
+      bevelThickness: 0.25,
+      bevelSize: 0.25,
+      bevelSegments: 3
+    });
+    // Lay flat on print bed (Y = 0)
+    plaqueGeo.rotateX(-Math.PI / 2);
+    plaqueGeo.computeBoundingBox();
+    const pMinY = plaqueGeo.boundingBox.min.y;
+    plaqueGeo.translate(0, -pMinY, 0);
+
+    const plaqueMesh = addChocoMesh(plaqueGeo, plaqueGroup);
+    plaqueGroup.position.set(0, 0, 9.2);
+
+    // Connector tab fusing the plaque seamlessly to the molecule base
+    const tabGeo = new THREE.BoxGeometry(6.8, 1.3, 4.2);
+    const tabMesh = addChocoMesh(tabGeo, plaqueGroup);
+    tabMesh.position.set(0, 0.65, -3.4);
+
+    // Simple blocky 3D stroke font for crisp, watertight STL export of "OXITOCINA"
+    const GLYPHS = {
+      O: [
+        [1,1,1],
+        [1,0,1],
+        [1,0,1],
+        [1,0,1],
+        [1,1,1]
+      ],
+      X: [
+        [1,0,1],
+        [1,0,1],
+        [0,1,0],
+        [1,0,1],
+        [1,0,1]
+      ],
+      I: [
+        [1,1,1],
+        [0,1,0],
+        [0,1,0],
+        [0,1,0],
+        [1,1,1]
+      ],
+      T: [
+        [1,1,1],
+        [0,1,0],
+        [0,1,0],
+        [0,1,0],
+        [0,1,0]
+      ],
+      C: [
+        [1,1,1],
+        [1,0,0],
+        [1,0,0],
+        [1,0,0],
+        [1,1,1]
+      ],
+      N: [
+        [1,0,1],
+        [1,1,1],
+        [1,1,1],
+        [1,0,1],
+        [1,0,1]
+      ],
+      A: [
+        [0,1,0],
+        [1,0,1],
+        [1,1,1],
+        [1,0,1],
+        [1,0,1]
+      ]
+    };
+
+    const word = 'OXITOCINA';
+    const pixelW = 0.56;
+    const pixelD = 0.56;
+    const pixelH = 0.85;
+    const charSpacing = 0.42;
+    const charWidth = 3 * pixelW;
+    const totalWordWidth = word.length * charWidth + (word.length - 1) * charSpacing;
+    const plaqueTopY = plaqueGeo.boundingBox.max.y - 0.1;
+
+    let cursorX = -totalWordWidth / 2;
+    const boxProtoGeo = new THREE.BoxGeometry(pixelW * 1.04, pixelH, pixelD * 1.04);
+
+    for (let c = 0; c < word.length; c++) {
+      const gridData = GLYPHS[word[c]];
+      if (gridData) {
+        for (let row = 0; row < 5; row++) {
+          for (let col = 0; col < 3; col++) {
+            if (gridData[row][col] === 1) {
+              const voxel = new THREE.Mesh(boxProtoGeo, activeMaterial);
+              voxel.position.set(
+                cursorX + col * pixelW + pixelW / 2,
+                plaqueTopY + pixelH / 2,
+                (row - 2) * pixelD
+              );
+              voxel.castShadow = true;
+              voxel.receiveShadow = true;
+              plaqueGroup.add(voxel);
+              chocolateMeshes.push(voxel);
+            }
+          }
+        }
+      }
+      cursorX += charWidth + charSpacing;
+    }
+
+    // =========================================================================
+    // 6. REFERENCE 20 mm (2 cm) BOUNDING SPHERE
+    // =========================================================================
+    const finalMolBox = new THREE.Box3().setFromObject(moleculeGroup);
+    const finalMolCenter = new THREE.Vector3();
+    finalMolBox.getCenter(finalMolCenter);
+
+    const sphereGeo = new THREE.SphereGeometry(10.0, 40, 28); // Radius 10 mm = Ø 20 mm (2 cm)
+    const sphereMat = new THREE.MeshBasicMaterial({
+      color: 0xff7a00,
+      transparent: true,
+      opacity: 0.11,
+      wireframe: false,
+      depthWrite: false
+    });
+    const sphereWireMat = new THREE.MeshBasicMaterial({
+      color: 0xff7a00,
+      transparent: true,
+      opacity: 0.25,
+      wireframe: true,
+      depthWrite: false
+    });
+
+    const refSphereGroup = new THREE.Group();
+    refSphereGroup.add(new THREE.Mesh(sphereGeo, sphereMat));
+    refSphereGroup.add(new THREE.Mesh(sphereGeo, sphereWireMat));
+    refSphereGroup.position.set(finalMolCenter.x, 10.0, finalMolCenter.z);
+    scene.add(refSphereGroup);
+
+    let showSphere = true;
+
+    // =========================================================================
+    // 7. BINARY STL EXPORTER (Z-up convention for 3D Slicers, in millimeters)
+    // =========================================================================
+    function generateBinarySTL(group) {
+      group.updateMatrixWorld(true);
+
+      const triangles = [];
+      const vA = new THREE.Vector3();
+      const vB = new THREE.Vector3();
+      const vC = new THREE.Vector3();
+      const cb = new THREE.Vector3();
+      const ab = new THREE.Vector3();
+
+      group.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+
+        const geom = obj.geometry;
+        const posAttr = geom.getAttribute('position');
+        if (!posAttr) return;
+
+        const matrix = obj.matrixWorld;
+        const index = geom.getIndex();
+
+        const processTriangle = (i0, i1, i2) => {
+          vA.fromBufferAttribute(posAttr, i0).applyMatrix4(matrix);
+          vB.fromBufferAttribute(posAttr, i1).applyMatrix4(matrix);
+          vC.fromBufferAttribute(posAttr, i2).applyMatrix4(matrix);
+
+          // Convert Three.js Y-up (X, Y, Z) -> 3D Printing Z-up (X, -Z, Y)
+          const pA = new THREE.Vector3(vA.x, -vA.z, vA.y);
+          const pB = new THREE.Vector3(vB.x, -vB.z, vB.y);
+          const pC = new THREE.Vector3(vC.x, -vC.z, vC.y);
+
+          cb.subVectors(pC, pB);
+          ab.subVectors(pA, pB);
+          const normal = cb.cross(ab).normalize();
+
+          triangles.push({ normal, pA, pB, pC });
+        };
+
+        if (index) {
+          for (let i = 0; i < index.count; i += 3) {
+            processTriangle(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+          }
+        } else {
+          for (let i = 0; i < posAttr.count; i += 3) {
+            processTriangle(i, i + 1, i + 2);
+          }
+        }
+      });
+
+      const bufferLength = 84 + triangles.length * 50;
+      const arrayBuffer = new ArrayBuffer(bufferLength);
+      const view = new DataView(arrayBuffer);
+
+      // 80-byte ASCII header
+      const header = 'Oxitocina Chocolatina 3D - Escala en mm (esfera envolvente 20mm)';
+      for (let i = 0; i < 80; i++) {
+        view.setUint8(i, i < header.length ? header.charCodeAt(i) : 32);
+      }
+
+      // Triangle count (uint32 little-endian)
+      view.setUint32(80, triangles.length, true);
+
+      let offset = 84;
+      for (let i = 0; i < triangles.length; i++) {
+        const t = triangles[i];
+        view.setFloat32(offset, t.normal.x, true); offset += 4;
+        view.setFloat32(offset, t.normal.y, true); offset += 4;
+        view.setFloat32(offset, t.normal.z, true); offset += 4;
+
+        view.setFloat32(offset, t.pA.x, true); offset += 4;
+        view.setFloat32(offset, t.pA.y, true); offset += 4;
+        view.setFloat32(offset, t.pA.z, true); offset += 4;
+
+        view.setFloat32(offset, t.pB.x, true); offset += 4;
+        view.setFloat32(offset, t.pB.y, true); offset += 4;
+        view.setFloat32(offset, t.pB.z, true); offset += 4;
+
+        view.setFloat32(offset, t.pC.x, true); offset += 4;
+        view.setFloat32(offset, t.pC.y, true); offset += 4;
+        view.setFloat32(offset, t.pC.z, true); offset += 4;
+
+        view.setUint16(offset, 0, true); offset += 2;
+      }
+
+      return new Blob([arrayBuffer], { type: 'application/octet-stream' });
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // =========================================================================
+    // 8. GUIDE (.TXT) CONTENT
+    // =========================================================================
+    const GUIDE_TXT = `================================================================
+  OXITOCINA - CHOCOLATINA 3D | GUÍA DE IMPRESIÓN ALIMENTARIA
+================================================================
+
+1. ¿QUÉ ES LA OXITOCINA?
+----------------------------------------------------------------
+La oxitocina (popularmente conocida como la "proteína" u "hormona
+del amor") es un neuropéptido de 9 aminoácidos que participa en el
+vínculo afectivo, la confianza, la empatía y el bienestar emocional.
+Su estructura real presenta un anillo cíclico de 6 aminoácidos
+unido mediante un puente disulfuro a una cola corta de 3 aminoácidos.
+
+2. ¿CÓMO SE HA SIMPLIFICADO PARA CHOCOLATE 3D?
+----------------------------------------------------------------
+Una molécula real en formato .PDB (como los de AlphaFold o RCSB)
+contiene cientos de átomos y enlaces finos que colapsarían al
+imprimirse con boquillas alimentarias de chocolate.
+Para este modelo:
+  - Se conservó la silueta característica (anillo + cola + puente).
+  - Se engrosaron los enlaces y nodos en una malla continua sólida.
+  - Se añadió una base plana para imprimir directamente sin soportes.
+  - Se integró una plaquita frontal biselada con "OXITOCINA" en
+    relieve geométrico sólido.
+
+3. DIMENSIONES EXACTAS DEL MODELO (STL en milímetros, eje Z arriba)
+----------------------------------------------------------------
+  - Esfera envolvente de la molécula: ~20 mm (2,0 cm) de diámetro.
+  - Base: completamente plana apoyada en Z = 0 (sin soportes).
+  - Plaquita anexa: 20,5 mm x 5,2 mm con texto "OXITOCINA" en relieve.
+
+4. SOFTWARE RECOMENDADO
+----------------------------------------------------------------
+Para laminar y preparar el archivo STL:
+  - PrusaSlicer
+  - UltiMaker Cura
+  - OrcaSlicer
+
+Para modificar o reescalar el diseño:
+  - FreeCAD
+  - Blender
+
+5. PARÁMETROS BASE PARA IMPRESORAS 3D DE CHOCOLATE
+----------------------------------------------------------------
+  - Boquilla (nozzle): 0,8 mm a 1,2 mm
+  - Temperatura de atemperado: 28 °C – 32 °C (según chocolate)
+  - Temperatura de cama: 16 °C – 20 °C (o placa fría)
+  - Altura de capa: 0,5 mm – 0,8 mm
+  - Velocidad de impresión: lenta, 15 mm/s – 25 mm/s
+  - Soportes: DESACTIVADOS (el modelo tiene base plana)
+  - Retracción: mínima o desactivada para evitar burbujas/atascos
+
+* Consejo: Mantén el chocolate bien atemperado y sin grumos para
+  que el relieve de las letras "OXITOCINA" salga nítido.
+
+================================================================
+`;
+
+    // =========================================================================
+    // 9. UI INTERACTIONS & FEEDBACK
+    // =========================================================================
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toastMsg');
+    let toastTimer = null;
+
+    function showToast(message) {
+      toastMsg.textContent = message;
+      toast.classList.remove('hidden-toast');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden-toast');
+      }, 2800);
+    }
+
+    // Material buttons
+    const materialButtons = document.querySelectorAll('.material-btn');
+    materialButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        materialButtons.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const key = btn.dataset.material;
+        activeMaterial = MATERIALS[key] || MATERIALS.dark;
+        chocolateMeshes.forEach((mesh) => {
+          mesh.material = activeMaterial;
+        });
+      });
+    });
+
+    // Toggle 20 mm bounding sphere
+    const toggleSphereBtn = document.getElementById('toggleSphereBtn');
+    const sphereIndicator = document.getElementById('sphereIndicator');
+    toggleSphereBtn.addEventListener('click', () => {
+      showSphere = !showSphere;
+      refSphereGroup.visible = showSphere;
+      if (showSphere) {
+        sphereIndicator.className = 'w-2.5 h-2.5 rounded-full bg-[#ff7a00] shadow-[0_0_8px_#ff7a00]';
+      } else {
+        sphereIndicator.className = 'w-2.5 h-2.5 rounded-full bg-zinc-600';
+      }
+    });
+
+    // Reset camera
+    document.getElementById('resetCameraBtn').addEventListener('click', () => {
+      camera.position.set(22, 22, 34);
+      controls.target.set(0, 2.5, 2);
+      controls.update();
+    });
+
+    // Download STL
+    document.getElementById('downloadStlBtn').addEventListener('click', () => {
+      const stlBlob = generateBinarySTL(printableGroup);
+      triggerDownload(stlBlob, 'oxitocina_chocolatina_2cm.stl');
+      showToast('Descargando oxitocina_chocolatina_2cm.stl...');
+    });
+
+    // Download TXT guide
+    document.getElementById('downloadTxtBtn').addEventListener('click', () => {
+      const txtBlob = new Blob([GUIDE_TXT], { type: 'text/plain;charset=utf-8' });
+      triggerDownload(txtBlob, 'oxitocina_guia_impresion.txt');
+      showToast('Descargando oxitocina_guia_impresion.txt...');
+    });
+
+    // =========================================================================
+    // 10. RESIZE & ANIMATION LOOP
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
+```
