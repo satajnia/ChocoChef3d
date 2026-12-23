@@ -1,0 +1,664 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChocoChef 3D — DNA Portfolio</title>
+    <!-- Tailwind CSS para overlays limpios y responsivos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js r128 y OrbitControls vía CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #120906;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #fdf6ec;
+        }
+        /* Fondo cálido de cacao/espresso con resplandor ámbar-caramelo */
+        #cocoa-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            background:
+                radial-gradient(circle at 50% 44%, rgba(217, 145, 76, 0.22) 0%, rgba(74, 38, 22, 0.45) 36%, rgba(26, 13, 8, 0.94) 68%, #120906 100%);
+            overflow: hidden;
+        }
+        #cocoa-bg::before {
+            content: "";
+            position: absolute;
+            inset: -60px;
+            opacity: 0.28;
+            background-image: radial-gradient(rgba(253, 246, 236, 0.16) 1px, transparent 1px),
+                              radial-gradient(rgba(217, 145, 76, 0.14) 1px, transparent 1px);
+            background-size: 48px 48px, 72px 72px;
+            background-position: 0 0, 24px 24px;
+            mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.9) 15%, rgba(0, 0, 0, 0.05) 80%);
+            -webkit-mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.9) 15%, rgba(0, 0, 0, 0.05) 80%);
+            animation: sugarDrift 34s linear infinite;
+        }
+        @keyframes sugarDrift {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(48px, -72px, 0); }
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            touch-action: none;
+        }
+        /* Glassmorphism en tonos de chocolate oscuro con bordes caramelo dorado */
+        .glass-panel {
+            background: rgba(28, 15, 10, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(218, 165, 105, 0.30);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.62), 0 0 28px rgba(217, 145, 76, 0.10);
+        }
+        /* Transición suave para la tarjeta del nodo */
+        .node-card {
+            transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .node-card.hidden-card {
+            opacity: 0;
+            transform: translateY(14px) scale(0.96);
+            pointer-events: none;
+        }
+        .node-card.visible-card {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+        }
+        /* Anclaje seguro en móvil y escritorio */
+        #node-card {
+            position: fixed;
+            left: 12px;
+            right: 12px;
+            bottom: 16px;
+            width: auto;
+            max-width: 360px;
+            margin: 0 auto;
+            z-index: 30;
+        }
+        @media (min-width: 640px) {
+            #node-card {
+                left: auto;
+                right: 24px;
+                bottom: 24px;
+                width: 100%;
+                max-width: 384px;
+                margin: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Fondo cálido de cacao y caramelo -->
+    <div id="cocoa-bg" aria-hidden="true"></div>
+
+    <!-- Contenedor del Canvas 3D WebGL -->
+    <div id="canvas-container"></div>
+
+    <!-- Cabecera Superior Compacta -->
+    <header class="fixed top-0 left-0 right-0 z-10 pointer-events-none px-3 pt-3 sm:p-6 flex items-start justify-between gap-2">
+        <div class="glass-panel rounded-2xl px-3.5 py-2 sm:px-5 sm:py-3.5 max-w-[70%] sm:max-w-md pointer-events-auto">
+            <div class="flex items-center gap-2">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-[#fdf6ec] shadow-[0_0_12px_rgba(253,246,236,0.9)] shrink-0"></span>
+                <h1 class="text-sm sm:text-lg font-semibold tracking-tight text-[#fdf6ec] truncate">ChocoChef 3D — DNA Portfolio</h1>
+            </div>
+            <p class="hidden sm:block text-xs sm:text-sm text-[#e6ccb2]/80 mt-1 leading-relaxed">
+                Arrastra para rotar, haz zoom con la rueda o pellizco, y toca o pasa el cursor sobre las <span class="text-[#fdf6ec] font-medium">bolitas de chocolate blanco</span> para abrir cada simulación.
+            </p>
+        </div>
+
+        <!-- Contador en Vivo: Total de nodos vs. Chocolate blanco (enlazados) -->
+        <div class="glass-panel rounded-2xl px-2.5 py-2 sm:px-4 sm:py-2.5 text-[11px] sm:text-xs flex items-center gap-2 sm:gap-4 shrink-0 pointer-events-auto">
+            <div class="flex items-center gap-1 sm:gap-1.5" title="Nodos totales de chocolate">
+                <span class="w-2 h-2 rounded-full bg-[#8c5230] border border-[#c68b59]/60"></span>
+                <span class="text-[#e6ccb2]/85"><strong id="stat-total" class="text-[#fdf6ec]">0</strong></span>
+            </div>
+            <div class="w-px h-3 bg-[#daa569]/30"></div>
+            <div class="flex items-center gap-1 sm:gap-1.5" title="Nodos enlazados (chocolate blanco)">
+                <span class="w-2 h-2 rounded-full bg-[#fdf6ec] shadow-[0_0_8px_rgba(253,246,236,0.9)]"></span>
+                <span class="text-[#fdf6ec]/90"><strong id="stat-linked" class="text-[#f5d0a9]">0</strong></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Tarjeta Flotante de Detalle y Enlace del Nodo -->
+    <div id="node-card" class="node-card hidden-card">
+        <div class="glass-panel rounded-2xl p-3.5 sm:p-5 border border-[#f5d0a9]/40">
+            <div class="flex items-start justify-between gap-2.5">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center flex-wrap gap-1.5 mb-1">
+                        <span id="card-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#fdf6ec]/15 text-[#fdf6ec] border border-[#fdf6ec]/30 whitespace-nowrap">
+                            Nodo #12
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[11px] font-medium text-[#f5d0a9] whitespace-nowrap">
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#fdf6ec] shadow-[0_0_6px_#fdf6ec]"></span>
+                            Chocolate blanco
+                        </span>
+                    </div>
+                    <h2 id="card-title" class="text-sm sm:text-lg font-semibold text-[#fdf6ec] truncate">Oxitocina</h2>
+                    <p id="card-url" class="text-[11px] sm:text-xs text-[#e6ccb2]/70 truncate mt-0.5">oxitocina.html</p>
+                </div>
+                <button id="card-close" type="button" aria-label="Cerrar tarjeta" class="text-[#e6ccb2]/70 hover:text-[#fdf6ec] transition-colors p-1.5 rounded-lg hover:bg-white/10 shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Fila de Acción con Botón Go -->
+            <div class="mt-3 sm:mt-4 flex items-center gap-3">
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between text-[11px] text-[#e6ccb2]/75 mb-1">
+                        <span class="truncate">Cadena ADN</span>
+                        <span id="card-strand" class="font-medium text-[#f5d0a9] ml-1">Hélice B</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                        <div class="h-full w-full bg-gradient-to-r from-[#c68b59] via-[#f5d0a9] to-[#fdf6ec] rounded-full"></div>
+                    </div>
+                </div>
+                <a id="card-go-btn" href="#"
+                   class="inline-flex items-center justify-center gap-1.5 px-4 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-semibold text-[#23120b] bg-gradient-to-r from-[#fdf6ec] to-[#f0cba0] hover:from-[#ffffff] hover:to-[#f5d7b3] shadow-lg shadow-[#d9914c]/25 active:scale-95 transition-all whitespace-nowrap shrink-0">
+                    Go
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/>
+                    </svg>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leyenda Inferior Izquierda con Botón Reset View (escritorio) -->
+    <div class="fixed bottom-4 left-4 z-10 hidden sm:flex items-center gap-3 glass-panel rounded-xl px-3.5 py-2 text-[11px] text-[#e6ccb2]/80 pointer-events-none">
+        <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#5c3018] border border-[#a46b3e]/60"></span>
+            Chocolate negro / leche
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#fdf6ec] shadow-[0_0_8px_rgba(253,246,236,0.9)]"></span>
+            Enlazado (blanco)
+        </span>
+        <button id="reset-cam-btn" type="button" class="ml-1 pl-3 border-l border-[#daa569]/25 text-[#f5d0a9] hover:text-[#fdf6ec] pointer-events-auto cursor-pointer transition-colors whitespace-nowrap">
+            Reset View
+        </button>
+    </div>
+
+    <script>
+        /* =====================================================================
+         * CONFIGURACIÓN DE ENLACES DE LA DOBLE HÉLICE DE CHOCOLATE
+         * ---------------------------------------------------------------------
+         * Cada número corresponde a un nodo (esfera) a lo largo de la doble hélice
+         * empezando desde el 1.
+         * - Los nodos listados aquí se transforman en luminosas esferas de
+         *   CHOCOLATE BLANCO (#fdf6ec) con brillo cálido y botón "Go".
+         * - Para añadir más simulaciones en el futuro, añade nuevas líneas así:
+         *     19: { title: "Dopamina", url: "dopamina.html" },
+         *     28: { title: "Serotonina", url: "serotonina.html" }
+         * ===================================================================== */
+        const PORTFOLIO_LINKS = {
+            12: { title: "Oxitocina", url: "oxitocina.html" }
+        };
+
+        /* =====================================================================
+         * 1. ESCENA, CÁMARA, RENDERER Y ORBITCONTROLS
+         * ===================================================================== */
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x120906, 0.024);
+
+        const camera = new THREE.PerspectiveCamera(
+            45,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            100
+        );
+
+        function getResponsiveCameraPos() {
+            const aspect = window.innerWidth / window.innerHeight;
+            if (aspect < 0.7) {
+                return new THREE.Vector3(0, 0.4, 21.5);
+            } else if (aspect < 1.0) {
+                return new THREE.Vector3(0, 0.4, 17.5);
+            }
+            return new THREE.Vector3(0, 0.3, 13.8);
+        }
+
+        camera.position.copy(getResponsiveCameraPos());
+
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            alpha: true,
+            powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x000000, 0);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 0, 0);
+        controls.minDistance = 4.5;
+        controls.maxDistance = 28;
+        controls.update();
+
+        /* =====================================================================
+         * 2. ILUMINACIÓN CÁLIDA PARA REALZAR EL BRILLO DEL CHOCOLATE
+         * ===================================================================== */
+        const ambientLight = new THREE.AmbientLight(0xffe8cc, 0.72);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.35);
+        keyLight.position.set(7, 11, 9);
+        scene.add(keyLight);
+
+        const caramelRim = new THREE.DirectionalLight(0xe5a25d, 0.95);
+        caramelRim.position.set(-8, 4, -6);
+        scene.add(caramelRim);
+
+        const warmBottom = new THREE.PointLight(0xd9914c, 0.9, 24);
+        warmBottom.position.set(0, -6, 6);
+        scene.add(warmBottom);
+
+        const whiteHighlight = new THREE.PointLight(0xfdf6ec, 0.85, 18);
+        whiteHighlight.position.set(3, 2, 7);
+        scene.add(whiteHighlight);
+
+        /* =====================================================================
+         * 3. MATERIALES DE CHOCOLATE (NEGRO, CON LECHE, CARAMELO Y BLANCO)
+         * ===================================================================== */
+        const darkChocMat = new THREE.MeshPhysicalMaterial({
+            color: 0x3b1f12,
+            roughness: 0.24,
+            metalness: 0.08,
+            clearcoat: 0.85,
+            clearcoatRoughness: 0.16
+        });
+
+        const milkChocMat = new THREE.MeshPhysicalMaterial({
+            color: 0x6f3d21,
+            roughness: 0.28,
+            metalness: 0.06,
+            clearcoat: 0.75,
+            clearcoatRoughness: 0.20
+        });
+
+        const caramelRungMat = new THREE.MeshPhysicalMaterial({
+            color: 0x8f5631,
+            roughness: 0.30,
+            metalness: 0.05,
+            clearcoat: 0.65,
+            clearcoatRoughness: 0.22
+        });
+
+        function createWhiteChocolateMaterial() {
+            return new THREE.MeshPhysicalMaterial({
+                color: 0xfdf6ec,
+                emissive: 0xf5d6a7,
+                emissiveIntensity: 0.68,
+                roughness: 0.18,
+                metalness: 0.04,
+                clearcoat: 0.92,
+                clearcoatRoughness: 0.12
+            });
+        }
+
+        /* =====================================================================
+         * 4. CONSTRUCCIÓN DE LA DOBLE HÉLICE DE ADN DE CHOCOLATE
+         * ===================================================================== */
+        const helixGroup = new THREE.Group();
+        scene.add(helixGroup);
+
+        const totalPairs = 16; // 16 pares de bases = 32 nodos numerados (1 al 32)
+        const helixHeight = 9.6;
+        const helixRadius = 2.05;
+        const turns = 1.65;
+
+        const strandAPoints = [];
+        const strandBPoints = [];
+        const nodeMeshes = [];
+        const linkedMeshes = [];
+
+        let nodeCounter = 1;
+
+        for (let i = 0; i < totalPairs; i++) {
+            const t = i / (totalPairs - 1);
+            const y = (t - 0.5) * helixHeight;
+            const angle = t * Math.PI * 2 * turns;
+
+            const pA = new THREE.Vector3(Math.cos(angle) * helixRadius, y, Math.sin(angle) * helixRadius);
+            const pB = new THREE.Vector3(Math.cos(angle + Math.PI) * helixRadius, y, Math.sin(angle + Math.PI) * helixRadius);
+
+            strandAPoints.push(pA);
+            strandBPoints.push(pB);
+
+            // Peldaño conector (par de bases) de chocolate suave
+            const diff = new THREE.Vector3().subVectors(pB, pA);
+            const length = diff.length();
+            const rungGeo = new THREE.CylinderGeometry(0.085, 0.085, length, 16);
+            const rungMesh = new THREE.Mesh(rungGeo, caramelRungMat);
+            rungMesh.position.copy(pA).add(pB).multiplyScalar(0.5);
+            rungMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), diff.clone().normalize());
+            helixGroup.add(rungMesh);
+
+            // Crear ambos nodos del par (Hélice A y Hélice B)
+            const pairData = [
+                { pos: pA, strand: 'Hélice A', defaultMat: darkChocMat },
+                { pos: pB, strand: 'Hélice B', defaultMat: milkChocMat }
+            ];
+
+            pairData.forEach((info) => {
+                const nodeNumber = nodeCounter++;
+                const linkInfo = PORTFOLIO_LINKS[nodeNumber] || null;
+                const radius = linkInfo ? 0.39 : 0.29;
+                const sphereGeo = new THREE.SphereGeometry(radius, 32, 32);
+
+                const mat = linkInfo ? createWhiteChocolateMaterial() : info.defaultMat;
+                const sphere = new THREE.Mesh(sphereGeo, mat);
+                sphere.position.copy(info.pos);
+
+                // Halo sutil para destacar el nodo de chocolate blanco enlazado
+                let haloMesh = null;
+                if (linkInfo) {
+                    const haloGeo = new THREE.SphereGeometry(radius * 1.48, 24, 24);
+                    const haloMat = new THREE.MeshBasicMaterial({
+                        color: 0xfdf6ec,
+                        transparent: true,
+                        opacity: 0.16,
+                        depthWrite: false
+                    });
+                    haloMesh = new THREE.Mesh(haloGeo, haloMat);
+                    sphere.add(haloMesh);
+                }
+
+                sphere.userData = {
+                    nodeNumber,
+                    strand: info.strand,
+                    linkInfo,
+                    baseScale: 1,
+                    baseEmissive: linkInfo ? 0.68 : 0,
+                    haloMesh,
+                    phase: nodeNumber * 0.65
+                };
+
+                helixGroup.add(sphere);
+                nodeMeshes.push(sphere);
+                if (linkInfo) linkedMeshes.push(sphere);
+            });
+        }
+
+        // Hebras helicoidales continuas de chocolate negro y chocolate con leche
+        const curveA = new THREE.CatmullRomCurve3(strandAPoints);
+        const curveB = new THREE.CatmullRomCurve3(strandBPoints);
+
+        const tubeGeoA = new THREE.TubeGeometry(curveA, 120, 0.13, 18, false);
+        const tubeGeoB = new THREE.TubeGeometry(curveB, 120, 0.13, 18, false);
+
+        helixGroup.add(new THREE.Mesh(tubeGeoA, darkChocMat));
+        helixGroup.add(new THREE.Mesh(tubeGeoB, milkChocMat));
+
+        // Actualizar contadores en la cabecera
+        document.getElementById('stat-total').textContent = nodeMeshes.length;
+        document.getElementById('stat-linked').textContent = linkedMeshes.length;
+
+        /* =====================================================================
+         * 5. MOLÉCULAS FLOTANTES Y POLVO DE CACAO / AZÚCAR GLAS
+         * ===================================================================== */
+        const moleculesGroup = new THREE.Group();
+        scene.add(moleculesGroup);
+
+        const floatingMolecules = [];
+        const molColors = [0x4f2916, 0x7c4627, 0xb87a4b, 0xfdf6ec];
+
+        for (let i = 0; i < 24; i++) {
+            const isCream = i % 6 === 0;
+            const radius = 0.08 + Math.random() * 0.14;
+            const geo = new THREE.SphereGeometry(radius, 18, 18);
+            const mat = new THREE.MeshPhysicalMaterial({
+                color: isCream ? 0xfdf6ec : molColors[i % (molColors.length - 1)],
+                emissive: isCream ? 0xf0cba0 : 0x000000,
+                emissiveIntensity: isCream ? 0.28 : 0,
+                roughness: 0.28,
+                clearcoat: 0.7,
+                transparent: true,
+                opacity: 0.78
+            });
+            const mol = new THREE.Mesh(geo, mat);
+            const angle = (i / 24) * Math.PI * 2 + Math.random() * 0.6;
+            const dist = 3.2 + Math.random() * 3.8;
+            const baseY = (Math.random() - 0.5) * 10.5;
+
+            mol.position.set(Math.cos(angle) * dist, baseY, Math.sin(angle) * dist);
+            mol.userData = {
+                baseY,
+                angle,
+                dist,
+                speedY: 0.4 + Math.random() * 0.6,
+                orbitSpeed: 0.04 + Math.random() * 0.06,
+                phase: Math.random() * Math.PI * 2
+            };
+            moleculesGroup.add(mol);
+            floatingMolecules.push(mol);
+        }
+
+        // Polvo ambiental fino de cacao y azúcar glas
+        const particleCount = 160;
+        const pGeo = new THREE.BufferGeometry();
+        const pPositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount; i++) {
+            pPositions[i * 3]     = (Math.random() - 0.5) * 18;
+            pPositions[i * 3 + 1] = (Math.random() - 0.5) * 16;
+            pPositions[i * 3 + 2] = (Math.random() - 0.5) * 18;
+        }
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+        const pMat = new THREE.PointsMaterial({
+            color: 0xf5d6a7,
+            size: 0.05,
+            transparent: true,
+            opacity: 0.36
+        });
+        const dustParticles = new THREE.Points(pGeo, pMat);
+        scene.add(dustParticles);
+
+        /* =====================================================================
+         * 6. INTERACCIÓN RAYCASTER (HOVER EN ESCRITORIO Y TAP EN MÓVIL)
+         * ===================================================================== */
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2(-999, -999);
+
+        let hoveredNode = null;
+        let selectedNode = null;
+        let pointerDownPos = { x: 0, y: 0 };
+
+        const nodeCard = document.getElementById('node-card');
+        const cardBadge = document.getElementById('card-badge');
+        const cardTitle = document.getElementById('card-title');
+        const cardUrl = document.getElementById('card-url');
+        const cardStrand = document.getElementById('card-strand');
+        const cardGoBtn = document.getElementById('card-go-btn');
+        const cardCloseBtn = document.getElementById('card-close');
+
+        function showCardForNode(mesh) {
+            if (!mesh || !mesh.userData.linkInfo) return;
+            const d = mesh.userData;
+
+            cardBadge.textContent = `Nodo #${d.nodeNumber}`;
+            cardTitle.textContent = d.linkInfo.title;
+            cardUrl.textContent = decodeURIComponent(d.linkInfo.url);
+            cardStrand.textContent = d.strand;
+            cardGoBtn.href = d.linkInfo.url;
+
+            nodeCard.classList.remove('hidden-card');
+            nodeCard.classList.add('visible-card');
+        }
+
+        function hideCard() {
+            nodeCard.classList.remove('visible-card');
+            nodeCard.classList.add('hidden-card');
+            if (selectedNode) {
+                resetNodeVisual(selectedNode);
+                selectedNode = null;
+            }
+        }
+
+        function highlightNode(mesh) {
+            const d = mesh.userData;
+            mesh.scale.setScalar(1.26);
+            mesh.material.emissiveIntensity = 1.25;
+            if (d.haloMesh) d.haloMesh.material.opacity = 0.34;
+        }
+
+        function resetNodeVisual(mesh) {
+            if (!mesh) return;
+            const d = mesh.userData;
+            mesh.scale.setScalar(d.baseScale);
+            mesh.material.emissiveIntensity = d.baseEmissive;
+            if (d.haloMesh) d.haloMesh.material.opacity = 0.16;
+        }
+
+        function updatePointerFromEvent(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function getIntersectedLinkedNode() {
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(linkedMeshes, false);
+            return hits.length > 0 ? hits[0].object : null;
+        }
+
+        renderer.domElement.addEventListener('pointermove', (e) => {
+            if (e.pointerType === 'touch') return;
+            updatePointerFromEvent(e.clientX, e.clientY);
+            const hit = getIntersectedLinkedNode();
+
+            if (hit !== hoveredNode) {
+                if (hoveredNode && hoveredNode !== selectedNode) {
+                    resetNodeVisual(hoveredNode);
+                }
+                hoveredNode = hit;
+                if (hoveredNode) {
+                    renderer.domElement.style.cursor = 'pointer';
+                    highlightNode(hoveredNode);
+                    showCardForNode(hoveredNode);
+                } else {
+                    renderer.domElement.style.cursor = 'grab';
+                    if (!selectedNode) hideCard();
+                }
+            }
+        });
+
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            const dx = e.clientX - pointerDownPos.x;
+            const dy = e.clientY - pointerDownPos.y;
+            if (Math.hypot(dx, dy) > 8) return; // Ignorar arrastres de cámara
+
+            updatePointerFromEvent(e.clientX, e.clientY);
+            const hit = getIntersectedLinkedNode();
+
+            if (hit) {
+                if (selectedNode && selectedNode !== hit) {
+                    resetNodeVisual(selectedNode);
+                }
+                selectedNode = hit;
+                highlightNode(selectedNode);
+                showCardForNode(selectedNode);
+            } else {
+                hideCard();
+            }
+        });
+
+        cardCloseBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            hideCard();
+        });
+
+        document.getElementById('reset-cam-btn').addEventListener('click', () => {
+            camera.position.copy(getResponsiveCameraPos());
+            controls.target.set(0, 0, 0);
+            controls.update();
+        });
+
+        /* =====================================================================
+         * 7. REDIMENSIONADO RESPONSIVO Y BUCLE DE ANIMACIÓN
+         * ===================================================================== */
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = clock.getElapsedTime();
+
+            // Rotación y flotación suave de la doble hélice de chocolate
+            helixGroup.rotation.y = elapsed * 0.22;
+            helixGroup.position.y = Math.sin(elapsed * 0.7) * 0.18;
+
+            // Pulso luminoso cálido en los nodos enlazados (chocolate blanco)
+            for (let i = 0; i < linkedMeshes.length; i++) {
+                const mesh = linkedMeshes[i];
+                const d = mesh.userData;
+                if (mesh !== hoveredNode && mesh !== selectedNode) {
+                    const pulse = Math.sin(elapsed * 2.2 + d.phase);
+                    mesh.material.emissiveIntensity = d.baseEmissive + pulse * 0.22;
+                    if (d.haloMesh) {
+                        const s = 1 + pulse * 0.08;
+                        d.haloMesh.scale.setScalar(s);
+                    }
+                }
+            }
+
+            // Movimiento suave de las moléculas flotantes alrededor del ADN
+            for (let i = 0; i < floatingMolecules.length; i++) {
+                const mol = floatingMolecules[i];
+                const d = mol.userData;
+                const a = d.angle + elapsed * d.orbitSpeed;
+                mol.position.x = Math.cos(a) * d.dist;
+                mol.position.z = Math.sin(a) * d.dist;
+                mol.position.y = d.baseY + Math.sin(elapsed * d.speedY + d.phase) * 0.35;
+            }
+
+            dustParticles.rotation.y = elapsed * 0.014;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>
+```
